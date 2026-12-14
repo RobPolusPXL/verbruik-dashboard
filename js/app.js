@@ -561,6 +561,7 @@ function contractKaart() {
     const toon = (v) => !v[2] || v[2] === k.soort || (v[2] === 'vast' && k.vast) || (v[2] === 'variabel' && !k.vast);
     const mist = ontbrekend({ ...k, prijs: k.prijsVast });
     form = `<form id="contractform" class="contractform">
+      ${state.kaarten?.length ? `<p class="uitleg"><b>Nog ${state.kaarten.length} tariefkaart${state.kaarten.length === 1 ? '' : 'en'} na deze.</b></p>` : ''}
       <p class="uitleg">Gevonden op <b>${esc(k.naam)}</b>. Controleer de waarden met de tariefkaart en vul de looptijd van je contract in.${mist.length ? ' <b>Niet alles werd gevonden: vul de lege velden zelf in.</b>' : ''}</p>
       ${VELDEN.filter(toon).map(([n, l]) => `<label class="veld"><span>${l}</span><input name="${n}" type="number" step="any" required value="${k[n] ?? ''}"></label>`).join('')}
       ${contracten(k.soort).length ? `<label class="veld"><span>Deze tariefkaart is</span><select name="modus"><option value="nieuw">een nieuw contract</option>${contracten(k.soort).map((c, i) => `<option value="${i}">nieuwe heffingen voor: ${esc(c.naam)}</option>`).join('')}</select></label>
@@ -575,12 +576,13 @@ function contractKaart() {
     <p class="uitleg">Laad de tariefkaart van je contract op (PDF). De app haalt er de energieprijs, de vaste vergoeding, GSC/WKK en de heffingen uit. De nettarieven en de maandelijkse index komen automatisch van de officiële bronnen.</p>
     <label class="veld"><span>Netbeheerder</span><select id="netbeheerder">${NETBEHEERDERS.map((n) => `<option ${n === netbeheerder() ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     ${lijst.length ? `<ul class="importlijst">${lijst.map(rij).join('')}</ul>` : '<p class="uitleg">Nog geen contract: er worden geen kosten berekend.</p>'}
-    <label class="knop">Tariefkaart opladen (PDF)<input id="tariefkaart" type="file" accept="application/pdf,.pdf" hidden></label>
+    <label class="knop">Tariefkaarten opladen (PDF)<input id="tariefkaart" type="file" accept="application/pdf,.pdf" multiple hidden></label>
     ${form}
     ${state.kaartMelding ? `<p class="melding">${esc(state.kaartMelding)}</p>` : ''}
   </section>`;
 }
 
+const volgendeKaart = () => (state.kaarten?.length ? state.kaarten.shift() : null);
 const contractenOpslag = () => JSON.parse(JSON.stringify(state.instellingen.contracten || { stroom: [], gas: [] }));
 
 // ---------- Gegevens ----------
@@ -767,7 +769,7 @@ document.addEventListener('click', async (e) => {
     state.temp = null; state.tempFout = null;
     await bewaarInst({ plaats: { naam: k.naam, postcode: k.postcode, provincie: k.provincie, lat: k.lat, lon: k.lon } }, 'plaatsMelding');
   } else if (actie === 'kaart-weg') {
-    state.kaart = null; state.kaartMelding = null; render(false);
+    state.kaart = volgendeKaart(); state.kaartMelding = null; render(false);
   } else if (actie === 'contract-weg') {
     const c = contractenOpslag();
     const weg = contracten(soort)[+waarde];
@@ -807,7 +809,7 @@ document.addEventListener('submit', async (e) => {
       const u = { vanaf: fd.van, bron: k.naam };
       for (const n of ['accijns', 'bijdrage', 'gsc', 'wkk']) if (fd[n] != null) u[n] = getal(n);
       x.updates = [...(x.updates || []).filter((y) => y.vanaf !== u.vanaf), u].sort((a, b) => (a.vanaf < b.vanaf ? -1 : 1));
-      state.kaart = null;
+      state.kaart = volgendeKaart();
       await bewaarInst({ contracten: c }, 'kaartMelding');
       return;
     }
@@ -818,7 +820,7 @@ document.addEventListener('submit', async (e) => {
     const andere = (c[k.soort] || []).filter((x) => x.tot < nieuw.van || x.van > nieuw.tot);
     if (andere.length !== (c[k.soort] || []).length) { state.kaartMelding = 'Deze periode overlapt met een contract dat al bewaard is. Verwijder dat eerst.'; render(false); return; }
     c[k.soort] = [...andere, nieuw];
-    state.kaart = null;
+    state.kaart = volgendeKaart();
     await bewaarInst({ contracten: c }, 'kaartMelding');
     return;
   }
@@ -832,13 +834,17 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('change', async (e) => {
   if (e.target.id === 'netbeheerder') { await bewaarInst({ netbeheerder: e.target.value }, 'kaartMelding'); return; }
   if (e.target.id === 'tariefkaart') {
-    const f = e.target.files[0];
-    if (!f) return;
-    state.kaartMelding = 'Tariefkaart lezen…'; state.kaart = null; render(false);
-    try {
-      const k = parseKaart(await leesPdf(f), netbeheerder());
-      state.kaart = { ...k, prijsVast: k.prijs }; state.kaartMelding = null;
-    } catch (err) { state.kaartMelding = 'Lezen mislukt: ' + err.message; }
+    const files = [...e.target.files];
+    if (!files.length) return;
+    state.kaartMelding = 'Tariefkaarten lezen…'; state.kaart = null; render(false);
+    const fouten = [];
+    state.kaarten = [];
+    for (const f of files) {
+      try { const k = parseKaart(await leesPdf(f), netbeheerder()); state.kaarten.push({ ...k, prijsVast: k.prijs }); }
+      catch (err) { fouten.push(`${f.name}: ${err.message}`); }
+    }
+    state.kaart = volgendeKaart();
+    state.kaartMelding = fouten.length ? 'Niet gelezen: ' + fouten.join('; ') : null;
     render(false);
     return;
   }
