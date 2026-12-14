@@ -117,9 +117,9 @@ export async function bewaar(user, imports, bestaand) {
   if (user.demo) return Object.keys(perMaand).length;
   const { db, f } = fb;
   const maanden = Object.entries(perMaand);
-  for (let i = 0; i < maanden.length; i += 400) {
+  for (let i = 0; i < maanden.length; i += 5) {
     const batch = f.writeBatch(db);
-    for (const [ym, data] of maanden.slice(i, i + 400)) {
+    for (const [ym, data] of maanden.slice(i, i + 5)) {
       batch.set(f.doc(db, 'users', user.uid, 'maanden', ym), data, { merge: true });
     }
     await batch.commit();
@@ -135,9 +135,9 @@ export async function verwijderAlles(user) {
   for (const naam of ['maanden', 'instellingen']) {
     const snap = await f.getDocs(f.collection(db, 'users', user.uid, naam));
     const docs = snap.docs;
-    for (let i = 0; i < docs.length; i += 400) {
+    for (let i = 0; i < docs.length; i += 5) {
       const batch = f.writeBatch(db);
-      for (const d of docs.slice(i, i + 400)) batch.delete(d.ref);
+      for (const d of docs.slice(i, i + 5)) batch.delete(d.ref);
       await batch.commit();
     }
     n += docs.length;
