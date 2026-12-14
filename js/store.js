@@ -127,6 +127,24 @@ export async function bewaar(user, imports, bestaand) {
   return maanden.length;
 }
 
+// Alle gegevens van de gebruiker verwijderen: verbruik (alle maanden) en instellingen.
+export async function verwijderAlles(user) {
+  if (user.demo) { localStorage.removeItem('verbruik-instellingen'); return 0; }
+  const { db, f } = fb;
+  let n = 0;
+  for (const naam of ['maanden', 'instellingen']) {
+    const snap = await f.getDocs(f.collection(db, 'users', user.uid, naam));
+    const docs = snap.docs;
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = f.writeBatch(db);
+      for (const d of docs.slice(i, i + 400)) batch.delete(d.ref);
+      await batch.commit();
+    }
+    n += docs.length;
+  }
+  return n;
+}
+
 // Instellingen (voorschot, afrekeningsmaand, vergelijkingsprijzen)
 export async function laadInstellingen(user) {
   if (user.demo) {

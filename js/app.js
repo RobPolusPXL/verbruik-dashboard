@@ -584,6 +584,8 @@ function importScherm() {
       <button type="button" class="knop" id="export-csv">Download per dag (CSV)</button>
       <button type="button" class="knop" id="export-json">Download alles (back-up)</button>
     </div>
+    <button type="button" class="knop" id="verwijderen">Al mijn gegevens verwijderen</button>
+    ${state.verwijderMelding ? `<p class="melding">${esc(state.verwijderMelding)}</p>` : ''}
     ${state.user.demo ? '' : '<button type="button" class="knop" id="afmelden">Afmelden</button>'}
   </section>`;
 }
@@ -701,6 +703,13 @@ document.addEventListener('click', async (e) => {
     try { await store.login(); } catch (err) { state.fout = 'Aanmelden mislukt: ' + err.message; render(); }
   } else if (knop.id === 'export-csv' || knop.id === 'export-json') {
     exporteer(knop.id === 'export-csv' ? 'csv' : 'json');
+  } else if (knop.id === 'verwijderen') {
+    if (!window.confirm('Al je verbruik en instellingen worden definitief verwijderd. Dit kan niet ongedaan gemaakt worden. Doorgaan?')) return;
+    try {
+      const n = await store.verwijderAlles(state.user);
+      state.verwijderMelding = `Verwijderd (${n} documenten).`;
+      await laad();
+    } catch (err) { state.verwijderMelding = 'Verwijderen mislukt: ' + err.message; render(false); }
   } else if (knop.id === 'afmelden') {
     await store.logout();
   } else if (knop.id === 'opslaan') {
