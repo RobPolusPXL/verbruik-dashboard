@@ -117,9 +117,9 @@ export async function bewaar(user, imports, bestaand) {
   if (user.demo) return Object.keys(perMaand).length;
   const { db, f } = fb;
   const maanden = Object.entries(perMaand);
-  for (let i = 0; i < maanden.length; i += 6) {
+  for (let i = 0; i < maanden.length; i += 400) {
     const batch = f.writeBatch(db);
-    for (const [ym, data] of maanden.slice(i, i + 6)) {
+    for (const [ym, data] of maanden.slice(i, i + 400)) {
       batch.set(f.doc(db, 'users', user.uid, 'maanden', ym), data, { merge: true });
     }
     await batch.commit();

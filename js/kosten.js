@@ -1,15 +1,7 @@
 import { BELPEX_RLP, TTF_RLP } from './indexen.js';
 import {
-  BTW, start, waterVoor, MIN_PIEK, contracten, netVoor, netTabel,
+  BTW, START, VASTE_VERGOEDING, waterVoor, HEFFINGEN, MIN_PIEK, contracten, netVoor, gscVoor, netTabel, gscTabel,
 } from './tarieven.js';
-
-// Heffingen (en GSC/WKK) die gelden op een dag: van het contract, of van een latere tariefkaart die
-// voor dat contract opgeladen werd ("bijgewerkt vanaf").
-export function heffingenOp(c, datum) {
-  let h = c;
-  for (const u of c.updates || []) if (datum >= u.vanaf) h = { ...h, ...u };
-  return h;
-}
 
 export function contractOp(soort, datum, schatting = false) {
   const lijst = contracten(soort);
@@ -27,6 +19,12 @@ export function indexVan(tabel, ym, schatting = false) {
   return vorige ? tabel[vorige] : null;
 }
 
+const geldend = (lijst, datum) => {
+  let w = null;
+  for (const p of lijst) if (datum >= p.van) w = p.waarde;
+  return w;
+};
+
 // Tarieven van het kalenderjaar; bestaan die niet, dan null (niets berekenen). Alleen voor de prognose
 // wordt het laatst gekende jaar gebruikt.
 function netVan(soort, datum, schatting) {
@@ -37,12 +35,21 @@ function netVan(soort, datum, schatting) {
   const jaren = Object.keys(T).map(Number).filter((x) => x < j);
   return jaren.length ? T[Math.max(...jaren)] : null;
 }
+function gscVan(datum, schatting) {
+  const j = +datum.slice(0, 4);
+  const w = gscVoor(j);
+  if (w != null || !schatting) return w;
+  const G = gscTabel();
+  const jaren = Object.keys(G).map(Number).filter((x) => x < j);
+  return jaren.length ? G[Math.max(...jaren)] : null;
+}
+
 // Waarom een dag niet berekend kan worden (of null als het wel kan).
 export function ontbreekt(soort, datum) {
   if (!contractOp(soort, datum)) return 'contract';
   const c = contractOp(soort, datum);
   if (!(soort === 'gas' && c.vast) && indexVan(soort === 'stroom' ? BELPEX_RLP : TTF_RLP, datum.slice(0, 7)) == null) return 'index';
-  if (!netVoor(soort, +datum.slice(0, 4))) return 'tarieven';
+  if (!netVoor(soort, +datum.slice(0, 4)) || (soort === 'stroom' && gscVoor(+datum.slice(0, 4)) == null)) return 'tarieven';
   return null;
 }
 
@@ -63,7 +70,7 @@ const leeg = () => ({ kwh: 0, energie: 0, net: 0, heffingen: 0, vast: 0, dagen: 
 // ingevuld met de laatst gekende waarde (voor prognoses).
 export function kostenPerMaand(dagen, pieken, { schatting = false } = {}) {
   const per = {};
-  const datums = Object.keys(dagen).filter((d) => d >= start()).sort();
+  const datums = Object.keys(dagen).filter((d) => d >= START).sort();
   for (const d of datums) {
     const ym = d.slice(0, 7);
     const v = dagen[d];
@@ -74,14 +81,14 @@ export function kostenPerMaand(dagen, pieken, { schatting = false } = {}) {
     if (v.sd != null || v.sn != null) {
       const c = contractOp('stroom', d, schatting);
       const idx = indexVan(BELPEX_RLP, ym, schatting);
-      const net = netVan('stroom', d, schatting);
-      if (!c || idx == null || !net) M.stroomOk = false;
+      const net = netVan('stroom', d, schatting), gsc = gscVan(d, schatting);
+      if (!c || idx == null || !net || gsc == null) M.stroomOk = false;
       else {
         M.stroom.kwh += kwh;
         M.stroom.energie += c.prijs(idx) * kwh / 100;
         M.stroom.net += net.afname * kwh / 100 + (net.capaciteit * rollendePiek(pieken, ym) + net.databeheer) / 365;
-        { const h = heffingenOp(c, d); M.stroom.heffingen += (h.gsc + h.wkk + h.accijns + h.bijdrage) * kwh / 100; }
-        M.stroom.vast += c.vasteVergoeding / 365;
+        M.stroom.heffingen += (gsc + geldend(HEFFINGEN.stroom, d)) * kwh / 100;
+        M.stroom.vast += VASTE_VERGOEDING / 365;
         M.stroom.dagen += 1;
       }
     }
@@ -95,9 +102,9 @@ export function kostenPerMaand(dagen, pieken, { schatting = false } = {}) {
       else {
         M.gas.kwh += v.gk;
         M.gas.energie += c.prijs(idx) * v.gk / 100;
-        M.gas.net += (net.distributie + c.transport) * v.gk / 100 + (net.vast + net.databeheer) / 365;
-        { const h = heffingenOp(c, d); M.gas.heffingen += (h.accijns + h.bijdrage) * v.gk / 100; }
-        M.gas.vast += c.vasteVergoeding / 365;
+        M.gas.net += (net.distributie + net.transport) * v.gk / 100 + (net.vast + net.databeheer) / 365;
+        M.gas.heffingen += geldend(HEFFINGEN.gas, d) * v.gk / 100;
+        M.gas.vast += VASTE_VERGOEDING / 365;
         M.gas.dagen += 1;
       }
     }
