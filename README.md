@@ -31,15 +31,16 @@ Dubbele dagen worden overschreven, dus een export die overlapt met vorige maand 
 
 ## Kosten
 
-De kosten worden per dag berekend in [`js/kosten.js`](js/kosten.js):
+De kosten worden per dag berekend in [`js/kosten.js`](js/kosten.js). Er staan geen prijzen in de code:
 
-- energieprijs volgens de tariefkaart van het contract dat die dag liep ([`js/tarieven.js`](js/tarieven.js))
-- maandelijkse beursindex Belpex RLP / TTF RLP ([`js/indexen.js`](js/indexen.js))
-- nettarieven Fluvius Limburg per jaar, capaciteitstarief op het rollend gemiddelde van de maandpieken
-- heffingen volgens de geldende periode
-
-Elke maand komt er een indexwaarde bij in `js/indexen.js`. Bij een nieuw contract een regel in
-`CONTRACTEN` toevoegen.
+- **Contract** (energieprijs of formule, vaste vergoeding, GSC/WKK, heffingen): de gebruiker laadt bij
+  **Gegevens** de tariefkaart van zijn contract op; de app leest ze uit ([`js/tariefkaart.js`](js/tariefkaart.js)),
+  de gebruiker controleert de waarden en ze worden bij zijn eigen account bewaard. Wijzigen de heffingen tijdens
+  een contract, dan laadt hij de nieuwe tariefkaart op als "nieuwe heffingen" voor dat contract.
+- **Beursindex** Belpex RLP / TTF RLP: elke dag automatisch van DATS24 ([`js/indexen.js`](js/indexen.js)).
+- **Nettarieven** per netbeheerder en jaar: elke dag automatisch van de Vlaamse Nutsregulator
+  ([`js/nettarieven.js`](js/nettarieven.js), script [`scripts/nettarieven.py`](scripts/nettarieven.py)).
+- Capaciteitstarief op het rollend gemiddelde van de maandpieken, minimaal 2,5 kW.
 
 ## Lokaal testen
 
